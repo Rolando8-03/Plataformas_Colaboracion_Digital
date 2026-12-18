@@ -63,6 +63,14 @@ const COURSES = [
   const detailContent = document.getElementById('course-detail-content');
   const searchInput = document.getElementById('search-input');
   const themeToggle = document.getElementById('theme-toggle');
+  const onlyFavorites = document.getElementById('only-favorites');
+  const favorites = new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem('catalogo_favoritos') || '[]');
+    if (Array.isArray(saved)) saved.filter(Number.isInteger).forEach(id => favorites.add(id));
+  } catch {
+    // La navegación sigue disponible con el almacenamiento deshabilitado.
+  }
 
   /**
    * createCard(course)
@@ -81,7 +89,7 @@ const COURSES = [
     card.setAttribute('role', 'button');
     // soporte teclado: Enter/Space abre los detalles
     card.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' || ev.key === ' ') {
+      if (ev.target === card && (ev.key === 'Enter' || ev.key === ' ')) {
         ev.preventDefault();
         location.href = `index.html?id=${course.id}`;
       }
@@ -106,12 +114,22 @@ const COURSES = [
     detailsBtn.href = `index.html?id=${course.id}`;
     actions.appendChild(detailsBtn);
 
-    const openBtn = document.createElement('a');
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
     openBtn.className = 'btn btn-outline';
-    openBtn.textContent = 'Abrir curso';
-    openBtn.href = course.url;
-    openBtn.target = '_blank';
-    openBtn.rel = 'noopener noreferrer';
+    const updateFavorite = () => {
+      const selected = favorites.has(course.id);
+      openBtn.textContent = selected ? 'Quitar favorito' : 'Guardar favorito';
+      openBtn.setAttribute('aria-pressed', String(selected));
+    };
+    openBtn.addEventListener('click', () => {
+      if (favorites.has(course.id)) favorites.delete(course.id);
+      else favorites.add(course.id);
+      try { localStorage.setItem('catalogo_favoritos', JSON.stringify([...favorites])); } catch {}
+      updateFavorite();
+      if (onlyFavorites.checked) render();
+    });
+    updateFavorite();
     actions.appendChild(openBtn);
 
     card.appendChild(actions);
@@ -136,7 +154,8 @@ const COURSES = [
     }
 
     // Filtrar por título (si hay texto en el input)
-    const filtered = filterText ? COURSES.filter(c => c.title.toLowerCase().includes(filterText)) : COURSES.slice();
+    const filtered = COURSES.filter(course =>
+      course.title.toLowerCase().includes(filterText) && (!onlyFavorites.checked || favorites.has(course.id)));
 
     listEl.innerHTML = '';
     if (filtered.length === 0) {
@@ -271,6 +290,7 @@ const COURSES = [
     }
 
     // Renderizar inicialmente con posible valor del input
+    onlyFavorites.addEventListener('change', render);
     render();
 
     const paramId = parseInt(getQueryParam('id'), 10);
